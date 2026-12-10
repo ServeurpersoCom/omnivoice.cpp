@@ -1,5 +1,5 @@
 # =============================================================================
-# omnivoice.cpp — tts-server on a Pascal GTX 1080 Ti (compute capability 6.1)
+# omnivoice.cpp — tts-server build variants (one Dockerfile, two GPU targets)
 #
 # Two-stage build:
 #   1) "build"   : nvcc / CUDA 12.9 toolchain compiles the `tts-server` target.
@@ -7,9 +7,16 @@
 #                  + its dlopen'ed ggml backend .so files + the NVIDIA runtime
 #                  libraries that ggml's CUDA backend needs at load time.
 #
-# Why CUDA 12.9: the newest CUDA that still ships a Pascal (sm_61) target.
-# CUDA 13 dropped the 6.x / 7.0 architectures, so 12.9 is the ceiling for a
-# 1080 Ti. We pin CMAKE_CUDA_ARCHITECTURES=61 (no fat binary for newer GPUs).
+# GPU TARGETS (build-arg CMAKE_CUDA_ARCHITECTURES):
+#   Pascal  GTX 1080 Ti (sm_61)  ->  default; image tag omnivoice-pascal:1080ti
+#   Ampere  RTX 3070 Ti (sm_86)  ->  --build-arg CMAKE_CUDA_ARCHITECTURES=86-real
+#                                    image tag omnivoice-3070ti:latest
+#
+# Why CUDA 12.9 (both targets): the newest CUDA that still ships a Pascal
+# (sm_61) target — CUDA 13 dropped the 6.x / 7.0 architectures. sm_86 is
+# covered by every CUDA 11.x/12.x, so 12.9 serves both GPUs with one
+# toolchain. The Pascal build pins arch 61 (no fat binary); the 3070 Ti
+# build pins 86-real.
 #
 # The ggml backend .so files (e.g. libggml-cuda.so) are dlopen'ed at runtime by
 # ggml_backend_load_all(); CMAKE_BUILD_RPATH=$ORIGIN makes them resolve from the
@@ -23,12 +30,18 @@
 # `git submodule update`. So clone with submodules BEFORE building:
 #   git clone --recurse-submodules <this fork>
 #   cd <this fork>
+#   # Pascal (1080 Ti):
 #   docker build -t omnivoice-pascal:1080ti .
+#   # Ampere (3070 Ti):
+#   docker build --build-arg CMAKE_CUDA_ARCHITECTURES=86-real \
+#                -t omnivoice-3070ti:latest .
 # A .dockerignore keeps .git/ (and any models/) out of the build context.
 # =============================================================================
 
 FROM nvidia/cuda:12.9.1-devel-ubuntu24.04 AS build
 
+# Default = Pascal sm_61, so a plain `docker build .` keeps the 1080 Ti path.
+# Override with 86-real for the RTX 3070 Ti (Ampere).
 ARG CMAKE_CUDA_ARCHITECTURES=61
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -48,9 +61,9 @@ WORKDIR /src
 COPY . /src
 
 # Build only the OpenAI-compatible TTS server (and the shared omnivoice lib).
-#   -DGGML_CUDA=ON                  : compile the CUDA backend (sm_61 below)
-#   -DCMAKE_CUDA_ARCHITECTURES=61   : Pascal 1080 Ti only (no Turing+ code)
-#   -DGGML_CUDA_NCCL=OFF            : Pascal needs no multi-GPU collectives
+#   -DGGML_CUDA=ON                  : compile the CUDA backend (arch below)
+#   -DCMAKE_CUDA_ARCHITECTURES=<arg>: 61 = Pascal 1080 Ti, 86-real = RTX 3070 Ti
+#   -DGGML_CUDA_NCCL=OFF            : single-GPU, no multi-GPU collectives
 #   -DOMNIVOICE_SHARED=ON           : also emit libomnivoice.so (ABI consumers)
 #   -DCMAKE_BUILD_RPATH=$ORIGIN     : ggml .so backends resolve from the app dir
 #   --target tts-server             : stop after the one target we need to ship

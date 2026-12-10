@@ -19,7 +19,10 @@ build to `sm_61` and ships a Docker build + compose file for that target.
    frame floor so very short, unprompted utterances don't collapse to a DC
    blip / near-silence.
 4. **`Dockerfile`** — two-stage (CUDA 12.9 *devel* build → CUDA 12.9 *runtime*
-   slim) producing `tts-server` + the ggml backend `.so` files.
+   slim) producing `tts-server` + the ggml backend `.so` files. One Dockerfile,
+   two GPU targets via `--build-arg CMAKE_CUDA_ARCHITECTURES`: default `61`
+   (Pascal 1080 Ti → `omnivoice-pascal:1080ti`), `86-real` (Ampere RTX 3070 Ti
+   → `omnivoice-3070ti:latest`). See `BUILD.md`.
 5. **`compose.yaml`** — deploys the server on the GPU host with the 1080 Ti
    reserved as **GPU 0** and the GGUFs mounted read-only from the host.
 6. **OpenAI-client compatibility** in the speech endpoint:
@@ -52,6 +55,15 @@ git clone --recurse-submodules https://github.com/herr-schreiber/omnivoice.cpp
 cd omnivoice.cpp
 docker build -t omnivoice-pascal:1080ti .
 ```
+
+For the **RTX 3070 Ti (Ampere, sm_86)** build, pass the arch build-arg:
+
+```
+docker build --build-arg CMAKE_CUDA_ARCHITECTURES=86-real \
+             -t omnivoice-3070ti:latest .
+```
+
+Full build matrix + 3070 Ti deployment notes: see **`BUILD.md`**.
 
 Verify the build compiled for Pascal — the configure line must show
 `CMAKE_CUDA_ARCHITECTURES=61`:

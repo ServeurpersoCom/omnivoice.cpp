@@ -175,7 +175,7 @@ static void print_usage(const char * prog) {
             "  --lang <str>            Language label when a request omits one (default 'None')\n"
             "  --no-fa                 Disable flash attention\n"
             "  --clamp-fp16            Clamp hidden states to FP16 range\n"
-            "  --voices <dir>          Auto-load .rvq voice files from this directory at startup\n"
+            "  --voices <dir>          Auto-load .rvq voice files from this directory at startup\n",
             prog);
 }
 
